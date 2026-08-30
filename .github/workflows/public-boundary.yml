@@ -1,0 +1,26 @@
+name: Public boundary check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  boundary:
+    name: Public boundary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block private-only path names and obvious internal artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -E '(^|/)(internal|private|customer-data|production-export|secrets)(/|$)' || true)
+          if [ -n "$bad" ]; then
+            echo "Review public-boundary violations:"
+            echo "$bad"
+            exit 1
+          fi

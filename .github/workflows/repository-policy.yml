@@ -1,0 +1,54 @@
+name: Repository policy
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'stage/**'
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Repository policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject obvious secret/private-key files
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -E '(^|/)(\.env($|\.)|secrets?/|credentials?/)|\.(pem|key|p12|pfx)$' || true)
+          if [ -n "$bad" ]; then
+            echo "Forbidden secret-like tracked paths:"
+            echo "$bad"
+            exit 1
+          fi
+      - name: Reject committed release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files '*.zip' '*.tar.gz' || true)
+          if [ -n "$bad" ]; then
+            echo "Release archives belong in release assets, not Git history:"
+            echo "$bad"
+            exit 1
+          fi
+      - name: Reject obvious credential material in tracked text
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git grep -I -n -E '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----)' -- .; then
+            echo "Potential credential/private-key material found."
+            exit 1
+          fi
+          echo "No obvious credential material found."
+      - name: PHP syntax check
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files '*.php')
+          if [ ${#files[@]} -eq 0 ]; then echo "No PHP files yet."; exit 0; fi
+          for file in "${files[@]}"; do php -l "$file"; done
